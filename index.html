@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PWAtestマップ</title>
+    
+    <!-- OGP (Open Graph Protocol) and Twitter Card tags -->
+    <meta name="description" content="徳島県美波町の美味しいごはん屋さんを探せるマップアプリ">
+    <meta property="og:url" content="https://minamigoen.github.io/MinamiGo/">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="美波飯マップ">
+    <meta property="og:description" content="徳島県美波町の美味しいごはん屋さんを探せるマップアプリ">
+    <meta property="og:site_name" content="美波飯マップ">
+    <meta property="og:image" content="https://minamigoen.github.io/MinamiGo/icon-512.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="美波飯マップ">
+    <meta name="twitter:description" content="徳島県美波町の美味しいごはん屋さんを探せるマップアプリ">
+    <meta name="twitter:image" content="https://minamigoen.github.io/MinamiGo/icon-512.png">
+
+    <!-- PWA and theming -->
+    <meta name="theme-color" content="#F28482"/>
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon-192.png">
+
+    <!-- External Libraries -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&family=Zen+Maru+Gothic:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* --- Base Styles --- */
+        body { 
+            font-family: 'Zen+Maru+Gothic', 'Noto Sans JP', sans-serif; 
+            @media (min-width: 768px) { overflow: hidden; } 
+        }
+        
+        /* --- Leaflet Popup Styles --- */
+        .leaflet-popup-content-wrapper { 
+            border-radius: 8px; 
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .leaflet-popup-content { 
+            margin: 13px 20px; 
+            font-size: 14px; 
+            font-weight: bold; 
+            line-height: 1.5; 
+        }
+
+        /* --- Gallery Card Styles --- */
+        .gallery-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 20px;
+            padding: 20px;
+        }
+        .gallery-card {
+            background: white;
+            border-radius: 16px;
+            border: 1px solid #FDE8E1;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            cursor: pointer;
+        }
+        .gallery-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(224, 122, 95, 0.2);
+        }
+        .gallery-card img {
+            width: 100%;
+            height: 180px;
+            object-fit: cover;
+            background: #eee;
+        }
+        .gallery-info { padding: 16px; flex-grow: 1; display: flex; flex-direction: column; }
+        .gallery-title { font-size: 1.1rem; font-weight: bold; color: #333; margin-bottom: 8px; }
+        .gallery-detail { display: flex; align-items: flex-start; gap: 8px; color: #555; font-size: 0.85rem; margin-bottom: 6px; }
+        .gallery-detail i { color: #F28482; width: 16px; text-align: center; margin-top: 3px; }
+        .gallery-btns { margin-top: auto; padding-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid #eee; }
+        .gallery-btns a { font-size: 0.8rem; text-decoration: none; padding: 6px 12px; border-radius: 99px; background: #F7F7F7; color: #555; transition: background-color 0.2s; display: inline-flex; align-items: center; gap: 5px; }
+        .gallery-btns a:hover { background: #EAEAEA; }
+        .gallery-btns a.route-btn { background: #F28482; color: white; }
+        .gallery-btns a.route-btn:hover { background: #E06C6A; }
+
+        /* --- Skeleton Loader --- */
+        .skeleton-card { 
+            animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite; 
+        }
+        @keyframes pulse { 
+            0%, 100% { opacity: 1; } 
+            50% { opacity: .5; } 
+        }
+    </style>
+</head>
+<body class="bg-amber-50">
+
+    <div class="md:flex md:h-screen">
+        <!-- Sidebar -->
+        <div id="sidebar-container" class="w-full md:w-2/5 lg:w-1/3 h-screen flex-col bg-white shadow-lg hidden md:flex">
+            <div class="p-4 bg-[#F28482] text-white shadow-md z-10 relative">
+                <h1 class="text-2xl font-bold text-center py-2" style="font-family: 'Zen Maru Gothic', sans-serif;">美波飯マップ</h1>
+            </div>
+            <div id="card-container" class="flex-grow overflow-y-auto bg-[#FFFBF5]">
+                <!-- Skeleton loader shown while data is loading -->
+                <div id="skeleton-loader" class="gallery-container">
+                    <div class="skeleton-card h-80 rounded-lg bg-gray-200"></div>
+                    <div class="skeleton-card h-80 rounded-lg bg-gray-200"></div>
+                    <div class="skeleton-card h-80 rounded-lg bg-gray-200"></div>
+                    <div class="skeleton-card h-80 rounded-lg bg-gray-200"></div>
+                </div>
+            </div>
+             <div class="p-2 text-xs text-gray-400 text-center border-t bg-white">データ提供: 美波町</div>
+        </div>
+        <!-- Map -->
+        <div class="w-full md:w-3/5 lg:w-2/3 h-screen" id="map"></div>
+    </div>
+    
+    <!-- Menu Button and Dropdown -->
+    <div id="menu-container" class="fixed top-5 right-5 z-[1001]">
+        <button id="menu-btn" class="bg-white text-gray-700 w-14 h-14 rounded-full shadow-lg flex items-center justify-center text-xl hover:bg-gray-100 transition-colors">
+            <i class="fas fa-bars"></i>
+        </button>
+        <div id="menu-dropdown" class="absolute right-0 mt-2 w-56 bg-white rounded-md shadow-lg hidden overflow-hidden">
+            <a href="#" id="menu-search" class="flex items-center gap-3 px-4 py-3 text-gray-700 hover:bg-gray-100"><i class="fas fa-search w-5 text-center text-[#F28482]"></i>お店を検索</a>
+            <a href="#" id="menu-locate" class="flex items-center gap-3 px-4 py-3 text-gray-700 hover:bg-gray-100"><i class="fas fa-location-arrow w-5 text-center text-[#F28482]"></i>現在地を表示</a>
+            <a href="#" id="menu-toggle-view" class="flex items-center gap-3 px-4 py-3 text-gray-700 hover:bg-gray-100 md:hidden"><i id="menu-toggle-icon" class="fas fa-list w-5 text-center text-[#F28482]"></i><span id="menu-toggle-text">リスト表示に切替</span></a>
+            <a href="#" id="menu-install" class="flex items-center gap-3 px-4 py-3 text-gray-700 hover:bg-gray-100 hidden"><i class="fas fa-download w-5 text-center text-[#F28482]"></i>ホーム画面に追加</a>
+            <a href="#" id="menu-share" class="flex items-center gap-3 px-4 py-3 text-gray-700 hover:bg-gray-100"><i class="fas fa-qrcode w-5 text-center text-[#F28482]"></i>このアプリを共有</a>
+        </div>
+    </div>
+    
+    <!-- Modals -->
+    <div id="modal" class="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-center z-[1000] hidden p-4"></div>
+    <div id="qr-modal" class="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-center z-[1002] hidden p-4">
+         <div class="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm text-center relative" onclick="event.stopPropagation();">
+            <button onclick="document.getElementById('qr-modal').classList.add('hidden')" class="absolute top-2 right-2 text-gray-400 hover:text-gray-700 text-2xl w-8 h-8">&times;</button>
+            <h3 class="text-xl font-bold mb-4 text-gray-800">このアプリを共有</h3>
+            <img id="qr-code-image" src="" alt="QR Code" class="w-48 h-48 mx-auto mb-4 rounded-lg border bg-gray-100">
+            <div class="relative flex items-center">
+                <input type="text" id="url-input" readonly class="w-full bg-gray-100 border rounded-lg p-2 pr-12 text-sm text-gray-600">
+                <button id="copy-url-btn" class="absolute right-1 top-1/2 -translate-y-1/2 bg-gray-200 hover:bg-gray-300 text-gray-600 px-2 py-1 rounded-md text-sm">コピー</button>
+            </div>
+            <p id="copy-feedback" class="text-sm text-green-600 h-5 mt-1"></p>
+        </div>
+    </div>
+    <div id="search-modal" class="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-start z-[1002] hidden p-4 pt-20">
+         <div class="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm text-center relative" onclick="event.stopPropagation();">
+            <button onclick="document.getElementById('search-modal').classList.add('hidden')" class="absolute top-2 right-2 text-gray-400 hover:text-gray-700 text-2xl w-8 h-8">&times;</button>
+            <h3 class="text-xl font-bold mb-4 text-gray-800">お店を検索</h3>
+            <input type="text" id="search-input" placeholder="お店の名前、住所、種類など..." class="w-full p-2 rounded-md text-gray-800 border focus:outline-none focus:ring-2 focus:ring-[#F28482]">
+            <button id="search-submit-btn" class="w-full mt-4 bg-[#F28482] text-white font-bold py-2 px-4 rounded-lg hover:bg-[#d96a68] transition-colors">検索する</button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            // --- PWA Service Worker ---
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', () => {
+                    navigator.serviceWorker.register('./sw.js')
+                        .then(reg => console.log('Service Worker: Registered'))
+                        .catch(err => console.log(`Service Worker: Error: ${err}`));
+                });
+            }
+            
+            // --- Global Variables & Constants ---
+            const API_URL = "https://script.google.com/macros/s/AKfycbxh9hWGT2wWOBK98gz0TVpzRk1gFjO-9FRX-P8xZsYBe_DPTVtt0t2jsdMscfmjXNrWJg/exec";
+            let allRestaurants = [];
+            let map;
+            let markerLayerGroup = L.layerGroup();
+            let currentUserLocation = null;
+            let currentUserMarker = null;
+            let deferredPrompt; 
+
+            // --- Element References ---
+            const sidebarContainer = document.getElementById('sidebar-container');
+            const mapContainer = document.getElementById('map');
+            const cardContainer = document.getElementById('card-container');
+            const skeletonLoader = document.getElementById('skeleton-loader');
+            const searchInput = document.getElementById('search-input');
+            const searchSubmitBtn = document.getElementById('search-submit-btn');
+            const menuBtn = document.getElementById('menu-btn');
+            const menuDropdown = document.getElementById('menu-dropdown');
+            const menuSearch = document.getElementById('menu-search');
+            const menuLocate = document.getElementById('menu-locate');
+            const menuToggleView = document.getElementById('menu-toggle-view');
+            const menuToggleIcon = document.getElementById('menu-toggle-icon');
+            const menuToggleText = document.getElementById('menu-toggle-text');
+            const menuShare = document.getElementById('menu-share');
+            const menuInstall = document.getElementById('menu-install'); 
+            const copyUrlBtn = document.getElementById('copy-url-btn');
+            const modal = document.getElementById('modal');
+            const qrModal = document.getElementById('qr-modal');
+            const searchModal = document.getElementById('search-modal');
+
+            // --- Initialization ---
+            function initializeApp() {
+                initMap();
+                fetchData();
+                setupEventListeners();
+                adjustLayoutForScreenSize();
+            }
+
+            // --- Map Initialization ---
+            function initMap() {
+                const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' });
+                const gsiPhotoLayer = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>' });
+                map = L.map('map', { center: [33.74, 134.54], zoom: 12, layers: [osmLayer], zoomControl: false });
+                L.control.zoom({ position: 'topleft' }).addTo(map);
+                L.control.layers({ "標準地図": osmLayer, "航空写真": gsiPhotoLayer }, null, { position: 'topleft' }).addTo(map);
+                markerLayerGroup.addTo(map);
+            }
+
+            // --- Event Listeners Setup ---
+            function setupEventListeners() {
+                // Menu interactions
+                menuBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    menuDropdown.classList.toggle('hidden');
+                });
+                document.addEventListener('click', () => menuDropdown.classList.add('hidden'));
+                menuSearch.addEventListener('click', (e) => { e.preventDefault(); showSearchModal(); menuDropdown.classList.add('hidden'); });
+                menuLocate.addEventListener('click', (e) => { e.preventDefault(); locateUser(); menuDropdown.classList.add('hidden'); });
+                menuToggleView.addEventListener('click', (e) => { e.preventDefault(); toggleMobileView(); menuDropdown.classList.add('hidden'); });
+                menuShare.addEventListener('click', (e) => { e.preventDefault(); showQrModal(); menuDropdown.classList.add('hidden'); });
+                menuInstall.addEventListener('click', handleInstallPrompt);
+
+                // Search functionality
+                searchInput.addEventListener('input', debounce(filterRestaurants, 300));
+                searchSubmitBtn.addEventListener('click', () => {
+                    filterRestaurants();
+                    hideSearchModal();
+                });
+                
+                // URL copy in QR modal
+                copyUrlBtn.addEventListener('click', () => {
+                    const urlInput = document.getElementById('url-input');
+                    urlInput.select();
+                    try {
+                        document.execCommand('copy');
+                        const feedback = document.getElementById('copy-feedback');
+                        feedback.textContent = 'コピーしました！';
+                        setTimeout(() => { feedback.textContent = ''; }, 2000);
+                    } catch (err) {
+                        console.error('URLのコピーに失敗しました', err);
+                    }
+                });
+
+                // Window resize handling
+                window.addEventListener('resize', debounce(adjustLayoutForScreenSize, 200));
+
+                window.addEventListener('beforeinstallprompt', (e) => {
+                    e.preventDefault();
+                    deferredPrompt = e;
+                    menuInstall.classList.remove('hidden'); 
+                });
+
+                window.addEventListener('appinstalled', () => {
+                    deferredPrompt = null;
+                    menuInstall.classList.add('hidden'); 
+                    console.log('PWA was installed');
+                });
+            }
+            
+            async function handleInstallPrompt(e) {
+                e.preventDefault();
+                menuDropdown.classList.add('hidden');
+                if (!deferredPrompt) {
+                    return;
+                }
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                console.log(`User response to the install prompt: ${outcome}`);
+                deferredPrompt = null; 
+                menuInstall.classList.add('hidden');
+            }
+
+            // --- Data Fetching & Caching ---
+            async function fetchData() {
+                try {
+                    const cachedData = localStorage.getItem('minamiGoData');
+                    if (cachedData) {
+                        console.log('キャッシュからデータを表示します');
+                        allRestaurants = JSON.parse(cachedData);
+                        displayUI(allRestaurants);
+                    }
+                } catch (e) {
+                    console.error('キャッシュの読み込みに失敗', e);
+                    localStorage.removeItem('minamiGoData');
+                }
+
+                try {
+                    const response = await fetch(API_URL);
+                    if (!response.ok) throw new Error(`サーバーエラー (ステータス: ${response.status})`);
+                    const freshData = await response.json();
+                    if (!Array.isArray(freshData)) throw new Error("取得データの形式が不正です。");
+
+                    allRestaurants = freshData.map((item, index) => ({ ...item, id: item.timestamp || `id-${index}` }));
+                    console.log('最新データを取得し、UIとキャッシュを更新します');
+                    displayUI(allRestaurants);
+                    localStorage.setItem('minamiGoData', JSON.stringify(allRestaurants));
+                } catch (error) {
+                    console.error('最新データの取得に失敗:', error);
+                    if (allRestaurants.length === 0) { 
+                        skeletonLoader.style.display = 'none';
+                        cardContainer.innerHTML = `<div class="p-4 m-4 rounded-lg bg-red-100 border border-red-400 text-red-700"><b>データの読み込みに失敗しました。</b><p class="text-sm mt-2">電波の良いところで再度お試しください。</p></div>`;
+                    }
+                }
+            }
+
+            // --- UI Display ---
+            function displayUI(data) {
+                skeletonLoader.style.display = 'none';
+                displayCards(data);
+                addMarkers(data);
+                if (data.length > 0 && data.length < allRestaurants.length) {
+                } else {
+                    adjustMapBounds(data);
+                }
+            }
+            
+            function displayCards(data) {
+                cardContainer.innerHTML = ''; 
+                if (data.length === 0) {
+                    cardContainer.innerHTML = `<div class="p-8 text-gray-500 text-center">該当するお店が見つかりませんでした。</div>`;
+                    return;
+                }
+                const fragment = document.createDocumentFragment();
+                data.forEach(item => {
+                    const imageUrl = item.image || 'https://placehold.co/400x270/e2e8f0/64748b?text=No+Image';
+                    const telHtml = item.tel ? `<div class="gallery-detail"><i class="fas fa-phone"></i><a href="tel:${item.tel}" class="hover:underline text-gray-700">${item.tel}</a></div>` : '';
+                    const urlHtml = item.url ? `<a href="${item.url}" target="_blank" rel="noopener noreferrer"><i class="fas fa-globe"></i>公式サイト</a>` : '';
+                    const snsHtml = item.sns ? `<a href="${item.sns}" target="_blank" rel="noopener noreferrer"><i class="fas fa-share-nodes"></i>SNS</a>` : '';
+                    let routeBtnHtml = '';
+                    if (item.lat && item.lng) {
+                        const routeUrl = createRouteUrl(item.lat, item.lng);
+                        const btnText = currentUserLocation ? '経路を見る' : '場所を見る';
+                        routeBtnHtml = `<a href="${routeUrl}" target="_blank" rel="noopener noreferrer" class="route-btn"><i class="fas fa-map-location-dot"></i>${btnText}</a>`;
+                    }
+                    
+                    const card = document.createElement('div');
+                    card.className = 'gallery-card';
+                    card.dataset.id = item.id;
+                    card.innerHTML = `
+                        <img src="${imageUrl}" alt="${item.name || ''}" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/400x270/e2e8f0/64748b?text=No+Image';">
+                        <div class="gallery-info">
+                            <div class="gallery-title">${item.name || ''}</div>
+                            <div class="gallery-detail"><i class="fas fa-map-marker-alt"></i><span>${item.address || ''}</span></div>
+                            ${telHtml}
+                            <div class="gallery-detail"><i class="fas fa-clock"></i><span><b>営業</b>：${item.hours || '情報なし'} / <b>定休</b>：${item.closed || '情報なし'}</span></div>
+                            <div class="gallery-btns">${routeBtnHtml}${urlHtml}${snsHtml}</div>
+                        </div>`;
+                    card.addEventListener('click', (e) => {
+                        if (e.target.closest('a')) return;
+                        interactWithItem(item);
+                    });
+                    fragment.appendChild(card);
+                });
+                const galleryContainer = document.createElement('div');
+                galleryContainer.className = 'gallery-container';
+                galleryContainer.appendChild(fragment);
+                cardContainer.appendChild(galleryContainer);
+            }
+
+            function addMarkers(data) {
+                markerLayerGroup.clearLayers();
+                data.forEach(item => {
+                    if (item.lat && item.lng) {
+                        const marker = L.marker([item.lat, item.lng], { id: item.id });
+                        let popupContent = `<b>${item.name}</b>`;
+                        const routeUrl = createRouteUrl(item.lat, item.lng);
+                        const linkText = currentUserLocation ? 'ここまでの経路を見る' : '場所を地図で見る';
+                        popupContent += `<br><a href="${routeUrl}" target="_blank" rel="noopener noreferrer" style="color:#F28482; font-weight:bold; text-decoration:underline; margin-top:5px; display:inline-block;">${linkText}</a>`;
+                        marker.bindPopup(popupContent);
+                        marker.on('click', () => interactWithItem(item));
+                        markerLayerGroup.addLayer(marker);
+                    }
+                });
+            }
+
+            // --- User Interactions ---
+            function interactWithItem(item) {
+                if (window.innerWidth >= 768) {
+                    showModal(item);
+                }
+                if (!item.lat || !item.lng) return;
+                map.setView([item.lat, item.lng], 16);
+                markerLayerGroup.eachLayer(layer => { if (layer.options.id === item.id) layer.openPopup(); });
+                if (window.innerWidth < 768 && !mapContainer.classList.contains('hidden')) {
+                     showModal(item);
+                } else if (window.innerWidth < 768 && mapContainer.classList.contains('hidden')) {
+                     toggleMobileView();
+                     setTimeout(() => showModal(item), 100);
+                }
+            }
+
+            function filterRestaurants() {
+                const query = searchInput.value.toLowerCase().trim();
+                const filtered = allRestaurants.filter(r => 
+                    (r.name && r.name.toLowerCase().includes(query)) ||
+                    (r.category && r.category.toLowerCase().includes(query)) ||
+                    (r.address && r.address.toLowerCase().includes(query)) ||
+                    (r.description && r.description.toLowerCase().includes(query))
+                );
+                displayUI(filtered);
+            }
+
+            function locateUser() {
+                if (!navigator.geolocation) {
+                    alert("お使いのブラウザは、現在地取得機能に対応していません。");
+                    return;
+                }
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        currentUserLocation = { lat: position.coords.latitude, lng: position.coords.longitude };
+                        if (currentUserMarker) map.removeLayer(currentUserMarker);
+                        currentUserMarker = L.circleMarker([currentUserLocation.lat, currentUserLocation.lng], { radius: 8, fillColor: "#007AFF", color: "#FFFFFF", weight: 3, opacity: 1, fillOpacity: 0.9 }).addTo(map);
+                        currentUserMarker.bindPopup("<b>あなたの現在地</b>").openPopup();
+                        map.setView([currentUserLocation.lat, currentUserLocation.lng], 15);
+                        filterRestaurants(); 
+                    },
+                    (error) => {
+                        let msg = "現在地の取得に失敗しました。\n";
+                        switch (error.code) {
+                            case error.PERMISSION_DENIED: msg += "原因: 位置情報の利用が許可されていません。\nブラウザの設定をご確認ください。"; break;
+                            case error.POSITION_UNAVAILABLE: msg += "原因: 現在位置を特定できませんでした。"; break;
+                            case error.TIMEOUT: msg += "原因: タイムアウトしました。"; break;
+                            default: msg += "原因: 不明なエラーが発生しました。"; break;
+                        }
+                        alert(msg);
+                        console.error("Geolocation error: ", error);
+                    }
+                );
+            }
+            
+            // --- Modals ---
+            function showModal(item) {
+                if (!item) { hideModal(); return; }
+                const imageUrl = item.image || 'https://placehold.co/600x400/e2e8f0/64748b?text=No+Image';
+                const telHtml = item.tel ? `<div class="flex items-center gap-3 mt-2"><i class="fas fa-phone text-gray-500 w-5 text-center"></i><a href="tel:${item.tel}" class="text-[#F28482] hover:underline">${item.tel}</a></div>` : '';
+                const urlHtml = item.url ? `<a href="${item.url}" target="_blank" rel="noopener noreferrer" class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2 px-4 rounded-full inline-flex items-center gap-2 transition-colors"><i class="fas fa-globe"></i>公式サイト</a>` : '';
+                const snsHtml = item.sns ? `<a href="${item.sns}" target="_blank" rel="noopener noreferrer" class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2 px-4 rounded-full inline-flex items-center gap-2 transition-colors"><i class="fas fa-share-nodes"></i>SNS</a>` : '';
+                let routeBtnHtml = '';
+                if (item.lat && item.lng) {
+                    const routeUrl = createRouteUrl(item.lat, item.lng);
+                    const btnText = currentUserLocation ? 'ここから経路' : '場所を確認';
+                    routeBtnHtml = `<a href="${routeUrl}" target="_blank" rel="noopener noreferrer" class="bg-[#F28482] hover:bg-[#d96a68] text-white font-bold py-2 px-4 rounded-full inline-flex items-center gap-2 transition-colors"><i class="fas fa-map-location-dot"></i>${btnText}</a>`;
+                }
+
+                modal.innerHTML = `
+                    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md m-4 max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation();">
+                        <div class="relative">
+                            <img src="${imageUrl}" alt="${item.name || ''}" class="w-full h-56 object-cover rounded-t-2xl bg-gray-200" onerror="this.onerror=null;this.src='https://placehold.co/600x400/e2e8f0/64748b?text=No+Image';">
+                            <button onclick="document.getElementById('modal').classList.add('hidden')" class="absolute top-3 right-3 bg-white/70 backdrop-blur-sm text-gray-800 w-8 h-8 rounded-full flex items-center justify-center text-lg hover:bg-white transition-colors">&times;</button>
+                        </div>
+                        <div class="p-6">
+                            <h2 class="text-2xl font-bold text-gray-800 mb-2">${item.name || ''}</h2>
+                            <p class="text-sm text-gray-500 mb-4">${item.category || ''}</p>
+                            <div class="space-y-3 text-gray-700">
+                                <div class="flex items-start gap-3"><i class="fas fa-map-marker-alt text-gray-500 w-5 text-center pt-1"></i><span>${item.address || ''}</span></div>
+                                ${telHtml}
+                                <div class="flex items-start gap-3"><i class="fas fa-clock text-gray-500 w-5 text-center pt-1"></i><span><b>営業:</b> ${item.hours || '情報なし'}<br><b>定休:</b> ${item.closed || '情報なし'}</span></div>
+                                ${item.description ? `<div class="flex items-start gap-3"><i class="fas fa-info-circle text-gray-500 w-5 text-center pt-1"></i><p class="text-sm">${item.description}</p></div>` : ''}
+                            </div>
+                            <div class="flex flex-wrap gap-3 mt-6 pt-6 border-t border-gray-200">
+                                ${routeBtnHtml} ${urlHtml} ${snsHtml}
+                            </div>
+                        </div>
+                    </div>`;
+                modal.classList.remove('hidden');
+                modal.addEventListener('click', hideModal, { once: true });
+            }
+            function hideModal() { modal.classList.add('hidden'); }
+            
+            function showQrModal() {
+                const url = window.location.href;
+                const qrCodeApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=256x256&data=${encodeURIComponent(url)}`;
+                document.getElementById('qr-code-image').src = qrCodeApiUrl;
+                document.getElementById('url-input').value = url;
+                qrModal.classList.remove('hidden');
+                qrModal.addEventListener('click', hideQrModal, { once: true });
+            }
+            function hideQrModal() { qrModal.classList.add('hidden'); }
+
+            function showSearchModal() {
+                searchModal.classList.remove('hidden');
+                searchModal.addEventListener('click', hideSearchModal, { once: true });
+                searchInput.focus();
+            }
+            function hideSearchModal() { searchModal.classList.add('hidden'); }
+
+
+            // --- Layout & View Management ---
+            // ★ FIX: Rewrote function to be less aggressive on mobile resize (e.g., keyboard opening)
+            function adjustLayoutForScreenSize() {
+                // If a modal is open, just invalidate map size and exit to avoid layout shifts from keyboard.
+                if (!searchModal.classList.contains('hidden') || !modal.classList.contains('hidden')) {
+                    map.invalidateSize();
+                    return;
+                }
+
+                const isMobile = window.innerWidth < 768;
+
+                if (isMobile) {
+                    // On mobile, if both views are somehow visible (e.g. resizing from desktop), default to map view.
+                    // This prevents breaking the layout but respects the user's choice if they are already in list view.
+                    if (!sidebarContainer.classList.contains('hidden') && !mapContainer.classList.contains('hidden')) {
+                        sidebarContainer.classList.add('hidden');
+                        mapContainer.classList.remove('hidden');
+                        menuToggleIcon.className = 'fas fa-list w-5 text-center text-[#F28482]';
+                        menuToggleText.textContent = 'リスト表示に切替';
+                    }
+                } else {
+                    // On desktop, ensure both views are visible.
+                    sidebarContainer.classList.remove('hidden');
+                    mapContainer.classList.remove('hidden');
+                }
+                map.invalidateSize();
+            }
+
+            function toggleMobileView() {
+                const isMapHidden = mapContainer.classList.contains('hidden');
+                if (isMapHidden) { 
+                    mapContainer.classList.remove('hidden');
+                    sidebarContainer.classList.add('hidden');
+                    menuToggleIcon.className = 'fas fa-list w-5 text-center text-[#F28482]';
+                    menuToggleText.textContent = 'リスト表示に切替';
+                    setTimeout(() => map.invalidateSize(), 10);
+                } else { 
+                    mapContainer.classList.add('hidden');
+                    sidebarContainer.classList.remove('hidden');
+                    menuToggleIcon.className = 'fas fa-map-location-dot w-5 text-center text-[#F28482]';
+                    menuToggleText.textContent = 'マップ表示に切替';
+                }
+            }
+            
+            function adjustMapBounds(data) {
+                const locations = data.filter(item => item.lat && item.lng).map(item => [item.lat, item.lng]);
+                if (locations.length > 0) {
+                    map.fitBounds(locations, { padding: [50, 50], maxZoom: 16 });
+                }
+            }
+
+            // --- Utility Functions ---
+            function debounce(func, wait) {
+                let timeout;
+                return function(...args) {
+                    clearTimeout(timeout);
+                    timeout = setTimeout(() => func.apply(this, args), wait);
+                };
+            }
+
+            function createRouteUrl(destLat, destLng) {
+                if (currentUserLocation) {
+                    return `https://www.google.com/maps/dir/?api=1&origin=${currentUserLocation.lat},${currentUserLocation.lng}&destination=${destLat},${destLng}&travelmode=driving`;
+                } else {
+                    return `https://www.google.com/maps/search/?api=1&query=${destLat},${destLng}`;
+                }
+            }
+
+            // --- Start the application ---
+            initializeApp();
+        });
+    </script>
+</body>
+</html>
